@@ -1,11 +1,10 @@
+import time
 from pages.base_page import BasePage
 from helpers.urls import BASE_URL
 from locators.main_page_locators import MainPageLocators
 
 
 class MainPage(BasePage):
-    # Локаторы вынесены в locators/main_page_locators.py,
-    # здесь только ссылки на них для удобства использования в методах страницы.
     CONSTRUCTOR_LINK = MainPageLocators.CONSTRUCTOR_LINK
     ORDER_FEED_LINK = MainPageLocators.ORDER_FEED_LINK
     PERSONAL_ACCOUNT = MainPageLocators.PERSONAL_ACCOUNT
@@ -28,7 +27,7 @@ class MainPage(BasePage):
 
     def open(self):
         self.driver.get(BASE_URL)
-        self.find(self.CONSTRUCTOR_LINK)  # ждём загрузки
+        self.find(self.CONSTRUCTOR_LINK)
 
     def click_constructor(self):
         self.click(self.CONSTRUCTOR_LINK)
@@ -53,7 +52,6 @@ class MainPage(BasePage):
         return self.is_visible(self.MODAL)
 
     def close_modal(self):
-        # Пробуем несколько вариантов крестика
         try:
             close_btns = self.driver.find_elements(*self.MODAL_CLOSE)
             for btn in close_btns:
@@ -61,7 +59,6 @@ class MainPage(BasePage):
                     btn.click()
                     break
         except Exception:
-            # Fallback — клик по оверлею
             self.driver.execute_script(
                 "document.querySelector('section[class*=Modal]')?.querySelector('button')?.click()"
             )
@@ -75,43 +72,71 @@ class MainPage(BasePage):
         except Exception:
             return 0
 
+    def _js_drag_and_drop(self, source, target):
+        """Надёжный drag-and-drop для React."""
+        script = """
+        function simulateDragDrop(sourceNode, destinationNode) {
+            var dataTransfer = new DataTransfer();
+            var event = new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dataTransfer });
+            sourceNode.dispatchEvent(event);
+            event = new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dataTransfer });
+            destinationNode.dispatchEvent(event);
+            event = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dataTransfer });
+            destinationNode.dispatchEvent(event);
+            event = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dataTransfer });
+            destinationNode.dispatchEvent(event);
+            event = new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dataTransfer });
+            sourceNode.dispatchEvent(event);
+        }
+        simulateDragDrop(arguments[0], arguments[1]);
+        """
+        self.driver.execute_script(script, source, target)
+
     def add_ingredient_by_drag_and_drop(self, index=1):
-        """Добавляет ингредиент (не булку) перетаскиванием в конструктор."""
         ingredients = self.get_ingredients()
         if len(ingredients) <= index:
             index = 0
         source = ingredients[index]
         target = self.find(self.CONSTRUCTOR_AREA)
-        self.drag_and_drop(source, target)
+        self._js_drag_and_drop(source, target)
         return source
 
     def add_bun_and_filling(self):
-        """Добавляет булку + начинку (минимальный заказ)."""
+        """Добавляет булку + начинку в конструктор."""
         ingredients = self.get_ingredients()
-        # Обычно первые — булки, дальше соусы/начинки
-        if len(ingredients) >= 3:
-            bun = ingredients[0]
-            filling = ingredients[3] if len(ingredients) > 3 else ingredients[2]
-            target = self.find(self.CONSTRUCTOR_AREA)
-            self.drag_and_drop(bun, target)
-            self.drag_and_drop(filling, target)
-            return True
-        return False
+        if len(ingredients) < 4:
+            return False
+        target = self.find(self.CONSTRUCTOR_AREA)
+        self._js_drag_and_drop(ingredients[0], target)
+        time.sleep(0.7)
+        self._js_drag_and_drop(ingredients[3], target)
+        time.sleep(0.7)
+        return True
 
     def click_order_button(self):
-        self.click(self.ORDER_BUTTON)
+        button = self.find_clickable(self.ORDER_BUTTON)
+        try:
+            button.click()
+        except Exception:
+            self.driver.execute_script("arguments[0].click();", button)
 
     def get_order_number_from_modal(self):
-        """Ждёт появления модалки заказа и возвращает номер."""
+        """Ждёт реальный номер заказа (не заглушку 9999)."""
         self.find(self.ORDER_MODAL)
-        # Номер обычно крупный
-        number_el = self.wait.until(
-            lambda d: d.find_element(*self.ORDER_NUMBER)
-        )
-        text = number_el.text.strip()
-        # Убираем всё кроме цифр
-        digits = "".join(c for c in text if c.isdigit())
-        return digits if digits else text
+
+        def _real_number(driver):
+            try:
+                el = driver.find_element(*self.ORDER_NUMBER)
+                text = el.text.strip()
+                digits = "".join(c for c in text if c.isdigit())
+                if digits and digits != "9999":
+                    return digits
+            except Exception:
+                pass
+            return False
+
+        number = self.wait.until(_real_number)
+        return number
 
     def close_order_modal(self):
         try:

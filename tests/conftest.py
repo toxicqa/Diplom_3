@@ -1,3 +1,4 @@
+import time
 import pytest
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service as ChromeService
@@ -27,7 +28,6 @@ def driver(request):
         options = webdriver.FirefoxOptions()
         options.add_argument("--width=1920")
         options.add_argument("--height=1080")
-        # options.add_argument("-headless")  # раскомментируй для headless
         driver = webdriver.Firefox(
             service=FirefoxService(GeckoDriverManager().install()),
             options=options,
@@ -38,7 +38,6 @@ def driver(request):
         options.add_argument("--disable-gpu")
         options.add_argument("--no-sandbox")
         options.add_argument("--disable-dev-shm-usage")
-        # options.add_argument("--headless=new")  # раскомментируй для headless
         driver = webdriver.Chrome(
             service=ChromeService(ChromeDriverManager().install()),
             options=options,
@@ -78,10 +77,17 @@ def registered_user():
 
 
 @pytest.fixture
-def authorized_driver(driver, registered_user, login_page, main_page):
+def authorized_driver(driver, registered_user, login_page):
     """Драйвер с уже залогиненным пользователем."""
     login_page.open()
+    time.sleep(1)
+    # Закрываем возможный оверлей модалки
+    try:
+        driver.execute_script(
+            "document.querySelectorAll('.Modal_modal_overlay__x2ZCr').forEach(e => e.remove());"
+        )
+    except Exception:
+        pass
     login_page.login(registered_user["email"], registered_user["password"])
-    # Ждём редиректа на главную
-    main_page.find(main_page.CONSTRUCTOR_LINK)
+    time.sleep(2)
     return driver

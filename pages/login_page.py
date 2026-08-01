@@ -21,4 +21,9 @@ class LoginPage(BasePage):
         password_field.clear()
         password_field.send_keys(password)
 
-        self.click(self.LOGIN_BUTTON)
+        button = self.find_clickable(self.LOGIN_BUTTON)
+        try:
+            button.click()
+        except Exception:
+            # Firefox: оверлей модалки может перехватывать клик
+            self.driver.execute_script("arguments[0].click();", button)

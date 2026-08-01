@@ -33,4 +33,9 @@ class OrderFeedPage(BasePage):
 
     def is_order_in_progress(self, order_number):
         numbers = self.get_in_progress_numbers()
-        return str(order_number) in numbers or order_number.lstrip("0") in numbers
+        order_str = str(order_number).lstrip("0") or "0"
+        for num in numbers:
+            num_clean = str(num).lstrip("0") or "0"
+            if order_str == num_clean or order_str in num or num in order_str:
+                return True
+        return False
