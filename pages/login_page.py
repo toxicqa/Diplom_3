@@ -10,20 +10,9 @@ class LoginPage(BasePage):
     REGISTER_LINK = LoginPageLocators.REGISTER_LINK
 
     def open(self):
-        self.driver.get(f"{BASE_URL}/login")
+        self.open_url(f"{BASE_URL}/login")
 
     def login(self, email, password):
-        email_field = self.find(self.EMAIL_INPUT)
-        email_field.clear()
-        email_field.send_keys(email)
-
-        password_field = self.find(self.PASSWORD_INPUT)
-        password_field.clear()
-        password_field.send_keys(password)
-
-        button = self.find_clickable(self.LOGIN_BUTTON)
-        try:
-            button.click()
-        except Exception:
-            # Firefox: оверлей модалки может перехватывать клик
-            self.driver.execute_script("arguments[0].click();", button)
+        self.send_keys(self.EMAIL_INPUT, email)
+        self.send_keys(self.PASSWORD_INPUT, password)
+        self.click_with_js_fallback(self.LOGIN_BUTTON)

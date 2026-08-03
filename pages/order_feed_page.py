@@ -6,12 +6,10 @@ from locators.order_feed_locators import OrderFeedPageLocators
 class OrderFeedPage(BasePage):
     TOTAL_ALL = OrderFeedPageLocators.TOTAL_ALL
     TOTAL_TODAY = OrderFeedPageLocators.TOTAL_TODAY
-    IN_PROGRESS_SECTION = OrderFeedPageLocators.IN_PROGRESS_SECTION
     ORDER_NUMBERS = OrderFeedPageLocators.ORDER_NUMBERS
-    FEED_LINK_ACTIVE = OrderFeedPageLocators.FEED_LINK_ACTIVE
 
     def open(self):
-        self.driver.get(f"{BASE_URL}/feed")
+        self.open_url(f"{BASE_URL}/feed")
         self.find(self.TOTAL_ALL)
 
     def get_total_all(self):
@@ -32,10 +30,17 @@ class OrderFeedPage(BasePage):
         return numbers
 
     def is_order_in_progress(self, order_number):
-        numbers = self.get_in_progress_numbers()
         order_str = str(order_number).lstrip("0") or "0"
-        for num in numbers:
-            num_clean = str(num).lstrip("0") or "0"
-            if order_str == num_clean or order_str in num or num in order_str:
-                return True
-        return False
+
+        def _check(driver):
+            numbers = self.get_in_progress_numbers()
+            for num in numbers:
+                num_clean = str(num).lstrip("0") or "0"
+                if order_str == num_clean or order_str in num or num in order_str:
+                    return True
+            return False
+
+        try:
+            return self.wait_until(_check, timeout=15)
+        except Exception:
+            return False

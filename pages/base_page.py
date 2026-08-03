@@ -10,6 +10,9 @@ class BasePage:
         self.wait = WebDriverWait(driver, timeout)
         self.actions = ActionChains(driver)
 
+    def open_url(self, url):
+        self.driver.get(url)
+
     def find(self, locator):
         return self.wait.until(EC.presence_of_element_located(locator))
 
@@ -23,25 +26,58 @@ class BasePage:
     def click(self, locator):
         self.find_clickable(locator).click()
 
+    def js_click(self, element):
+        self.driver.execute_script("arguments[0].click();", element)
+
+    def click_with_js_fallback(self, locator):
+        element = self.find_clickable(locator)
+        try:
+            element.click()
+        except Exception:
+            self.js_click(element)
+
     def get_text(self, locator):
         return self.find(locator).text
 
     def is_visible(self, locator, timeout=5):
         try:
-            WebDriverWait(self.driver, timeout).until(EC.visibility_of_element_located(locator))
+            WebDriverWait(self.driver, timeout).until(
+                EC.visibility_of_element_located(locator)
+            )
             return True
         except TimeoutException:
             return False
 
     def is_not_visible(self, locator, timeout=5):
         try:
-            WebDriverWait(self.driver, timeout).until(EC.invisibility_of_element_located(locator))
+            WebDriverWait(self.driver, timeout).until(
+                EC.invisibility_of_element_located(locator)
+            )
             return True
         except TimeoutException:
             return False
 
-    def drag_and_drop(self, source_element, target_element):
-        self.actions.drag_and_drop(source_element, target_element).perform()
+    def send_keys(self, locator, text):
+        field = self.find(locator)
+        field.clear()
+        field.send_keys(text)
+
+    def execute_script(self, script, *args):
+        return self.driver.execute_script(script, *args)
 
     def wait_for_url_contains(self, text, timeout=10):
         WebDriverWait(self.driver, timeout).until(EC.url_contains(text))
+
+    def url_contains(self, text):
+        return text in self.driver.current_url
+
+    def remove_modal_overlays(self):
+        self.execute_script(
+            "document.querySelectorAll('[class*=\"Modal_modal_overlay\"]').forEach(e => e.remove());"
+        )
+
+    def find_elements(self, locator):
+        return self.driver.find_elements(*locator)
+
+    def wait_until(self, condition, timeout=15):
+        return WebDriverWait(self.driver, timeout).until(condition)

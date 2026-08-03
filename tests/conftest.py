@@ -1,8 +1,9 @@
-import time
 import pytest
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service as ChromeService
 from selenium.webdriver.firefox.service import Service as FirefoxService
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
 from webdriver_manager.chrome import ChromeDriverManager
 from webdriver_manager.firefox import GeckoDriverManager
 from helpers.api_helper import create_user, delete_user
@@ -12,25 +13,18 @@ from pages.login_page import LoginPage
 
 
 def pytest_addoption(parser):
-    parser.addoption(
-        "--browser",
-        action="store",
-        default="chrome",
-        help="Браузер: chrome или firefox",
-    )
+    parser.addoption("--browser", action="store", default="chrome", help="chrome или firefox")
 
 
 @pytest.fixture(scope="function")
 def driver(request):
     browser = request.config.getoption("--browser").lower()
-
     if browser == "firefox":
         options = webdriver.FirefoxOptions()
         options.add_argument("--width=1920")
         options.add_argument("--height=1080")
         driver = webdriver.Firefox(
-            service=FirefoxService(GeckoDriverManager().install()),
-            options=options,
+            service=FirefoxService(GeckoDriverManager().install()), options=options
         )
     else:
         options = webdriver.ChromeOptions()
@@ -39,11 +33,8 @@ def driver(request):
         options.add_argument("--no-sandbox")
         options.add_argument("--disable-dev-shm-usage")
         driver = webdriver.Chrome(
-            service=ChromeService(ChromeDriverManager().install()),
-            options=options,
+            service=ChromeService(ChromeDriverManager().install()), options=options
         )
-
-    driver.implicitly_wait(3)
     yield driver
     driver.quit()
 
@@ -67,7 +58,6 @@ def login_page(driver):
 
 @pytest.fixture
 def registered_user():
-    """Создаёт пользователя через API и удаляет после теста."""
     user = create_user()
     yield user
     try:
@@ -78,16 +68,19 @@ def registered_user():
 
 @pytest.fixture
 def authorized_driver(driver, registered_user, login_page):
-    """Драйвер с уже залогиненным пользователем."""
+    """Логин через UI + явные ожидания (без sleep)."""
     login_page.open()
-    time.sleep(1)
-    # Закрываем возможный оверлей модалки
-    try:
-        driver.execute_script(
-            "document.querySelectorAll('.Modal_modal_overlay__x2ZCr').forEach(e => e.remove());"
-        )
-    except Exception:
-        pass
+    login_page.remove_modal_overlays()
     login_page.login(registered_user["email"], registered_user["password"])
-    time.sleep(2)
+
+    # Ждём ухода со страницы логина
+    WebDriverWait(driver, 15).until(lambda d: "login" not in d.current_url)
+
+    main = MainPage(driver)
+    main.find(main.CONSTRUCTOR_LINK)
+
+    # Ждём кнопку «Оформить заказ» (признак успешной авторизации)
+    WebDriverWait(driver, 15).until(
+        EC.presence_of_element_located(main.ORDER_BUTTON)
+    )
     return driver
